@@ -7,7 +7,6 @@
 #import <mach-o/loader.h>
 #import <mach-o/dyld_images.h>
 #import <mach/mach.h>
-#import <mach/mach_vm.h>
 #import <mach/vm_region.h>
 #import <mach/task_info.h>
 #import <dlfcn.h>
@@ -77,6 +76,16 @@ static NSString *errnoStr(int e) {
 
 static const char *cstr(NSString *s) { return s ? s.UTF8String : ""; }
 
+static BOOL bytesContain(const char *buf, size_t len, const char *needle) {
+    if (!buf || !needle) return NO;
+    size_t nl = strlen(needle);
+    if (nl == 0 || nl > len) return NO;
+    for (size_t i = 0; i + nl <= len; i++) {
+        if (memcmp(buf + i, needle, nl) == 0) return YES;
+    }
+    return NO;
+}
+
 static const char *pathContainingAddrFn(const void *addr) {
     static const char *(*fn)(const void *) = NULL;
     static int tried = 0;
@@ -96,14 +105,14 @@ static BOOL sharedCacheContains(const char *path) {
 
 static int regionProtection(const void *ptr) {
     if (!ptr) return -1;
-    mach_vm_address_t addr = (mach_vm_address_t)(uintptr_t)ptr;
-    mach_vm_size_t size = 0;
+    vm_address_t addr = (vm_address_t)(uintptr_t)ptr;
+    vm_size_t size = 0;
     vm_region_basic_info_data_64_t info;
     memset(&info, 0, sizeof(info));
     mach_msg_type_number_t cnt = VM_REGION_BASIC_INFO_COUNT_64;
     mach_port_t obj = MACH_PORT_NULL;
-    kern_return_t kr = mach_vm_region(mach_task_self(), &addr, &size, VM_REGION_BASIC_INFO_64,
-                                      (vm_region_info_t)&info, &cnt, &obj);
+    kern_return_t kr = vm_region_64(mach_task_self(), &addr, &size, VM_REGION_BASIC_INFO_64,
+                                    (vm_region_info_t)&info, &cnt, &obj);
     if (kr != KERN_SUCCESS) return -1;
     return (int)info.protection;
 }
@@ -666,7 +675,7 @@ static void checkEnvironment(NSMutableArray *res) {
                 NSMutableArray *ph = [NSMutableArray array];
                 const char *needles[] = {"DYLD_INSERT_LIBRARIES", "JB_", "PHANTOM", "Phantom", "/var/jb", "TweakInject", "frida", NULL};
                 for (int k = 0; needles[k]; k++) {
-                    if (memmem(buf, sz2, needles[k], strlen(needles[k]))) [ph addObject:[NSString stringWithUTF8String:needles[k]]];
+                    if (bytesContain(buf, sz2, needles[k])) [ph addObject:[NSString stringWithUTF8String:needles[k]]];
                 }
                 if (ph.count) addRes(res, @"LEAK", @"env", @"ENV|procargs2",
                                      [NSString stringWithFormat:@"KERN_PROCARGS2 contains: %@", [ph componentsJoinedByString:@","]]);
@@ -861,6 +870,8 @@ static void checkCsops(NSMutableArray *res) {
 // ---------------------------------------------------------------------------
 // orchestration
 // ---------------------------------------------------------------------------
+@implementation ProbeRunner
+
 + (NSDictionary *)runAll {
     NSMutableArray *res = [NSMutableArray array];
 #define RUN(expr) @try { expr; } @catch (NSException *e) { addRes(res, @"WARN", @"misc", @"ERR|" #expr, e.description ?: @"exception"); }
