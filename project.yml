@@ -1,0 +1,30 @@
+name: PhantomProbe
+options:
+  bundleIdPrefix: com.phantom
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  PhantomProbe:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.phantom.probe
+        INFOPLIST_FILE: Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1"
+        CLANG_ENABLE_OBJC_ARC: YES
+        CODE_SIGNING_ALLOWED: "NO"
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGN_IDENTITY: ""
+        DEVELOPMENT_TEAM: ""
+        ENABLE_BITCODE: "NO"
+schemes:
+  PhantomProbe:
+    build:
+      targets:
+        PhantomProbe: all
+    run:
+      config: Release
