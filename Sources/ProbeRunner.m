@@ -213,6 +213,7 @@ static void checkDyld(NSMutableArray *res) {
     if (_NSGetExecutablePath(mainbuf, &msz) != 0) mainbuf[0] = 0;
     NSString *bundlePath = [NSBundle mainBundle].bundlePath;
     const char *bundleC = cstr(bundlePath);
+    const char *bundleC2 = (bundleC && strncmp(bundleC, "/private/", 9) == 0) ? bundleC + 8 : NULL;
 
     if (n > 0) {
         BOOL ok = imgs[0].valid && imgs[0].hdr && (strstr(imgs[0].name, ".app/") != NULL);
@@ -239,7 +240,8 @@ static void checkDyld(NSMutableArray *res) {
             badHdr++;
         }
         const char *nm = im->name;
-        BOOL inBundle = (bundleC && bundleC[0] && strstr(nm, bundleC) != NULL);
+        BOOL inBundle = (bundleC && bundleC[0] && strstr(nm, bundleC) != NULL) ||
+                        (bundleC2 && bundleC2[0] && strstr(nm, bundleC2) != NULL);
         BOOL isSystem = (strncmp(nm, "/System/", 8) == 0) || (strncmp(nm, "/Developer/", 11) == 0);
         BOOL isSpecial = (strstr(nm, "/usr/lib/dyld") != NULL) ||
                          (strstr(nm, "libobjc-trampolines") != NULL) ||
@@ -264,8 +266,8 @@ static void checkDyld(NSMutableArray *res) {
                    [NSString stringWithFormat:@"header path %s != reported name %s", byAddr, nm]);
             pathBad++;
         }
-        // A dyld-listed image must be visible to RTLD_NOLOAD under its reported name.
-        if (sc && !inBundle && !isSpecial && i != 0) {
+        // A dyld-listed /usr/lib image must be visible to RTLD_NOLOAD under its reported name.
+        if (sc && !inBundle && !isSpecial && i != 0 && strncmp(nm, "/usr/lib/", 9) == 0) {
             void *h = dlopen(nm, RTLD_NOLOAD | RTLD_LAZY);
             if (h) {
                 dlclose(h);
